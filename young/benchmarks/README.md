@@ -50,8 +50,50 @@ Failed gates stay reported.
 ### v2 held-out run: seeds 1000–1029, commit 52c464c, Actions run 53314131993 (now inspected)
 
 Review of these results guided the v3 changes, so seeds 1000–1029 are no longer
-untouched. The v3 protocol is evaluated on seeds 3000–3029; see below once that run
-completes.
+untouched.
+
+### v3 held-out run: seeds 3000–3029, commit 40aa71c, Actions run 53317450100
+
+`evaluation.json` now holds this run. Provenance is consistent across all parts.
+No executed manifest failed independent re-validation (admitted_invalid = 0 everywhere).
+
+**Two gates fail:**
+
+- **C1, blocked source, analytical: 0/30 scored correct.** All 30 runs ended
+  "indistinguishable within searched domain", because with no signal no design
+  separates the rivals. The frozen v3 rule credits only all rejected, inconclusive
+  or search exhausted. This is not a false claim, but it fails the gate as
+  registered. The noisy backend scored 30/30 (inconclusive).
+- **C2, out of grammar: 22/30 analytical (8 inconclusive), 25/30 noisy, with 1 wrong
+  confident conclusion** (the first on C2).
+
+All other agent gates pass:
+
+| Scenario | Analytical | Noisy | Diagnosis |
+|---|---|---|---|
+| S1 | 30/0/0/0 | 29/0/1/0 | – |
+| S2 | 29/0/1/0 | 29/0/1/0 | – |
+| S3 | 30/0/0/0 | 29/0/1/0 | – |
+| S4a | 30/0/0/0 | 28/0/1/1 | 30/30, 30/30 |
+| S4b | 29/1/0/0 | 30/0/0/0 | 18/18, 17/18 |
+| S5 | 30/0/0/0 | 30/0/0/0 | – |
+| C3 (now requires the qualified indistinguishability outcome) | 30 | 30 | – |
+| C4 | 30 | 30 | – |
+
+Columns are correct / wrong / inconclusive / all rejected out of 30.
+
+Paired per-seed comparisons on the noisy backend, agent-only correct vs
+baseline-only correct:
+
+- random: 27–0 (S1), 27–0 (S2), 25–0 (S4a), 22–0 (S4b), 24–0 (S5)
+- RMS: 0–1 (S1), 1–1 (S2), 3–0 (S4a), 6–0 (S4b), 0–0 (S5)
+- no critic: 10 wrong on S4a and 9 on S4b, against 0 for the agent
+- fixed library: 11 wrong on S4a
+
+The conclusions from v2 stand. The critic and evolution prevent confident errors
+under detector confounds. RMS design ties the agent except on those confounds. The
+results are for synthetic worlds sharing one field law. The v3 seeds are now
+inspected too.
 
 `PROTOCOL.md` hash `c0029f83…` matched. An earlier run of the same protocol
 crashed in S2, S4a and S5 on a journal rounding bug. It was fixed in 52c464c
