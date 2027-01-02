@@ -296,7 +296,46 @@ def investigate(scenario, seed, backend, method="agent", journal=None, prefix=""
                                 assurance=sorted({d["assurance"] for d in executed}))
     result["category"] = category(result, truth, scenario)
     result["diagnosis"] = diagnosis(result, truth)
+    result["falsification"] = falsify(agent, journal, truth, prefix)
     return result, truth
+
+
+def falsify(agent, journal, truth, prefix):
+    """Evaluator-side falsification assessment of the target hypothesis (spec §15-16).
+    The test uses only the agent's data; the independence audit also needs the
+    world family, which only the evaluator knows."""
+    from falsification.decision import assess, witness
+    from independence.auditor import audit
+    from independence.graph import build
+    from worlds import FAMILIES
+    events = json.loads(journal.export())["events"]
+    module = FAMILIES[truth.get("world", "W0")].replace(".", "/") + ".py"
+    independence = audit(build(events, prefix, module))
+    a = assess(agent.batches, agent.population, independence)
+    a["witness"] = witness(a, agent.batches, [b.manifest for b in agent.batches], independence)
+    a["ground_truth"] = compatibility(truth)
+    return a
+
+
+def compatibility(truth):
+    """Evaluator label: is the hidden world compatible with coherent superposition
+    under the declared auxiliary and measurement assumptions?"""
+    p = truth["physics"]
+    muts = dict(truth.get("mutations", []))
+    if p["response"] == "null" or truth["faults"].get("flux_scale", 1) < .01:
+        return "non-identifiable"
+    if truth.get("world", "W0") == "W2" or p["response"] == "ballistic":
+        return "incompatible"
+    if p.get("phase") or p.get("phi") or p.get("eps") or p.get("kappa", 0) < 0:
+        return "incompatible"
+    if not p.get("envelope", True):
+        return "auxiliary-violated"  # behaves as point slits despite the declared width
+    if truth.get("world") == "W3":
+        return "approximate"  # W3's magnitude cross term equals superposition only in the far field
+    if {"detector-displacement", "background-light", "slit-asymmetry",
+            "aperture-displacement", "detector-tilt"} & set(muts):
+        return "auxiliary-violated"
+    return "compatible"
 
 
 def wilson(k, n, z=1.96):
