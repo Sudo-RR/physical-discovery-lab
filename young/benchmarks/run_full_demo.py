@@ -297,6 +297,7 @@ def investigate(scenario, seed, backend, method="agent", journal=None, prefix=""
     result["category"] = category(result, truth, scenario)
     result["diagnosis"] = diagnosis(result, truth)
     result["falsification"] = falsify(agent, journal, truth, prefix)
+    result["_batches"] = agent.batches  # in-process only; callers must drop it before JSON
     return result, truth
 
 

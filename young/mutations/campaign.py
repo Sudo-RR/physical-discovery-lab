@@ -72,6 +72,7 @@ def run(commitment, backend="shot-read", method="agent"):
         admitted = [d for d in decisions if d["admissibility"] == "A3"]
         result, truth = investigate(commitment["scenario"], seed, backend, method,
                                     truth_override=world)
+        result.pop("_batches", None)
         rows.append(dict(seed=seed, decisions=decisions, admitted=len(admitted),
                          category=result["category"], outcome=result["outcome"],
                          leader=result["leader"], admitted_invalid=result["instrument"]

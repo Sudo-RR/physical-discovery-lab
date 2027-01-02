@@ -50,6 +50,15 @@ class World:
         if not allowed:
             return dict(status="refused", reasons=verdict["reasons"],
                         assurance=verdict["assurance"])
+        adu, x = self.render(manifest)
+        self.spent += len(x)
+        return dict(status="ok", adu=adu.tolist(), assurance=verdict["assurance"],
+                    mode="simulation")
+
+
+    def render(self, manifest, noise=None):
+        """ADU for an admitted manifest. noise=False gives the noise-free expectation
+        (evaluator use only: it needs the hidden truth)."""
         f = self.truth["faults"]
         mut = dict(self.truth.get("mutations", []))
         k = self.acquisitions
@@ -93,7 +102,7 @@ class World:
         t = ex["exposure_ms"]/1000
         dark = det["dark_e_s"] + f.get("dark_e_s", 0.) + mut.get("dark-excess", 0.)
         electrons = t*(signal*flux*pitch*det["efficiency"] + dark)
-        if self.truth["backend"] == "shot-read":
+        if (self.truth["backend"] == "shot-read") if noise is None else noise:
             electrons = self.rng.poisson(np.maximum(electrons, 0)) + \
                 self.rng.normal(0, det["read_sigma_e"], x.shape)
         full = det["saturation_e"]*mut.get("saturation-lower", 1.)
@@ -104,9 +113,7 @@ class World:
         gain = det["gain_adu_per_e"]*mut.get("gain-error", 1.)*(1 + k*mut.get("calibration-drift", 0.))
         top = (2**det["bit_depth"]-1)*mut.get("wrong-clipping", 1.)
         adu = np.clip(np.rint(np.minimum(electrons, full)*gain), 0, top)
-        self.spent += len(x)
-        return dict(status="ok", adu=adu.tolist(), assurance=verdict["assurance"],
-                    mode="simulation")
+        return adu, x
 
 
 AGENT_OPERATIONS = ("capabilities", "execute")
