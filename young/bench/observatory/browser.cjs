@@ -16,7 +16,8 @@ const { chromium } = require("playwright-core"),
     p.on("request", (r) => {
       if (/^https?:/.test(r.url())) errors.push(r.url());
     });
-    p.setDefaultTimeout(6500);
+    // Use Playwright’s standard action timeout on software-rendered CI runners.
+    p.setDefaultTimeout(30000);
     await p.goto("file://" + process.cwd() + "/socrates.html", {timeout: 30000});
     await p.locator("#model-2").waitFor();
     const data = await p.evaluate(() => window.CAMPAIGN);
