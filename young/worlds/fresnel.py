@@ -18,21 +18,34 @@ PANELS = 8        # panels per slit
 
 def centres(app):
     n = app["slits"]
-    return (np.arange(n) - (n-1)/2)*app["separation_um"]
+    c = (np.arange(n) - (n-1)/2)*app["separation_um"]
+    return c + np.asarray(app.get("slit_offsets", np.zeros(n)), float)
 
 
-def slit_field(app, x, centre, panels=PANELS, order=ORDER):
+def lam_l(app, x=0.):
+    """λL in µm², with an optional detector tilt adding path length x·sin(tilt)."""
+    lam = app["wavelength_nm"]*app.get("lam_factor", 1.)
+    length = app["distance_mm"]*1000. + np.asarray(x)*np.sin(app.get("tilt_rad", 0.))
+    return lam*1e-3*length
+
+
+def slit_field(app, x, centre, panels=PANELS, order=ORDER, width=None):
     """Complex scalar field of one slit at x (µm), before normalisation."""
-    lam_l = app["wavelength_nm"]*app["distance_mm"]          # µm²
-    a = app["slit_um"]
+    panels, order = app.get("quadrature", (panels, order))
+    x = np.asarray(x, float)*np.cos(app.get("tilt_rad", 0.))
+    ll = lam_l(app, x)
+    if np.ndim(ll):
+        ll = ll[..., None]
+    a = app["slit_um"] if width is None else width
     t, w = np.polynomial.legendre.leggauss(order)
     edges = np.linspace(-a/2, a/2, panels+1)
     field = np.zeros(np.shape(x), complex)
+    dtype = np.complex64 if app.get("float32") else complex
     for lo, hi in zip(edges[:-1], edges[1:]):
         xi = centre + (lo+hi)/2 + (hi-lo)/2*t
-        phase = np.pi*(np.asarray(x)[..., None] - xi)**2/lam_l
-        field = field + (np.exp(1j*phase) @ (w*(hi-lo)/2))
-    return field/np.sqrt(lam_l)
+        phase = np.pi*(x[..., None] - xi)**2/ll
+        field = field + (np.exp(1j*phase).astype(dtype) @ (w*(hi-lo)/2).astype(dtype))
+    return field/np.sqrt(np.squeeze(ll, -1) if np.ndim(ll) else ll)
 
 
 def jones_rows(app):
@@ -52,13 +65,31 @@ def jones_rows(app):
 
 def fields(app, x, **kw):
     """Per-slit vector fields, shape (..., N, 2), normalised."""
-    scalar = np.stack([slit_field(app, x, c, **kw) for c in centres(app)], axis=-1)
+    widths = app.get("slit_widths") or [app["slit_um"]]*app["slits"]
+    amps = app.get("amplitudes") or [1.]*app["slits"]
+    scalar = np.stack([amp*slit_field(app, x, c, width=wd, **kw)
+                       for c, wd, amp in zip(centres(app), widths, amps)], axis=-1)
     norm = app["slits"]*app["slit_um"]/np.sqrt(app["wavelength_nm"]*app["distance_mm"])
     return scalar[..., None]*jones_rows(app)/norm
 
 
 def intensity(physics, app, x, **kw):
     x = np.asarray(x, float)
+    bw = app.get("bandwidth_nm", 0.)
+    if bw:
+        # Spectral average over a flat band of the stated width (5 lines).
+        lines = app["wavelength_nm"] + bw*(np.arange(5)/4 - .5)
+        return np.mean([intensity(physics, dict(app, wavelength_nm=l, bandwidth_nm=0.), x, **kw)
+                        for l in lines], axis=0)
+    jitter = app.get("phase_jitter_rad", 0.)
+    if jitter and app["slits"] > 1:
+        # Gaussian relative-phase noise on every odd path (Gauss-Hermite, 7 nodes).
+        t, w = np.polynomial.hermite_e.hermegauss(7)
+        w = w/w.sum()
+        base = physics.get("phase", 0.)
+        return sum(wk*intensity(dict(physics, phase=base + jitter*tk),
+                                dict(app, phase_jitter_rad=0.), x, **kw)
+                   for tk, wk in zip(t, w))
     if physics["response"] == "null":
         return np.zeros_like(x)
     if physics["response"] != "jones":

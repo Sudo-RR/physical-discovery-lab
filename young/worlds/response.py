@@ -25,7 +25,10 @@ def intensity(physics, app, x):
     lam_l = app["wavelength_nm"]*app["distance_mm"]
     norm = (app["slits"]*app["slit_um"])**2/lam_l
     c = centres(app)
-    single = [np.abs(slit_field(app, x, cj))**2/norm for cj in c]
+    widths = app.get("slit_widths") or [app["slit_um"]]*len(c)
+    amps = app.get("amplitudes") or [1.]*len(c)
+    single = [np.abs(amp*slit_field(app, x, cj, width=wd))**2/norm
+              for cj, wd, amp in zip(c, widths, amps)]
     out = sum(single)
     for j in range(len(c)):
         for k in range(j+1, len(c)):

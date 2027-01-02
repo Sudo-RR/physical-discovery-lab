@@ -27,6 +27,7 @@ class World:
         self.truth = truth
         self.rng = np.random.default_rng(truth["seed"])
         self.spent = 0
+        self.acquisitions = 0
         self.log = []
 
     def snapshot(self, manifest):
@@ -50,8 +51,11 @@ class World:
             return dict(status="refused", reasons=verdict["reasons"],
                         assurance=verdict["assurance"])
         f = self.truth["faults"]
+        mut = dict(self.truth.get("mutations", []))
+        k = self.acquisitions
+        self.acquisitions += 1
         spec, ex, det = manifest["specification"], manifest["execution"], eac.CAPABILITIES["detector"]
-        binning = f.get("binning", 1)
+        binning = int(mut.get("pixel-binning", f.get("binning", 1)))
         drift = 1 + self.rng.normal()*f.get("drift_ppm", 0.)*1e-6
         # The apparatus is read from the integer manifest here, not through scientist code.
         app = dict(slits=spec["slits"], slit_um=float(spec["slit_um"]),
@@ -59,21 +63,47 @@ class World:
                    wavelength_nm=float(spec["wavelength_nm"]),
                    distance_mm=float(spec["distance_mm"])*drift, tag_deg=spec["tag_deg"],
                    analyser_deg=spec["analyser_deg"], manifest=manifest, binning=binning)
-        flux = eac.CAPABILITIES["flux_per_power"]*ex["power"]/ex["divisor"]*f.get("flux_scale", 1.)
+        from mutations.executor import app_mutations
+        app.update(app_mutations(self.truth.get("mutations", []), app))
+        flux = (eac.CAPABILITIES["flux_per_power"]*ex["power"]/ex["divisor"]
+                * f.get("flux_scale", 1.)*mut.get("source-intensity", 1.))
         pitch = spec["pitch_um"]*binning
         n = det["integration_samples"]
         x = np.asarray(spec["positions_um"], float)
-        samples = x[:, None] + ((np.arange(n)+.5)/n-.5)*pitch
+        # Detector position errors: displacement, alignment drift, vibration, sign fault.
+        shift = mut.get("detector-displacement", 0.) + k*mut.get("alignment-drift", 0.)
+        if mut.get("vibration"):
+            shift += self.rng.normal(0, mut["vibration"])
+        if mut.get("coordinate-sign-error"):
+            actual = -x + shift if not shift else x - shift
+        else:
+            actual = x + shift
+        samples = actual[:, None] + ((np.arange(n)+.5)/n-.5)*pitch
         open_ = spec["shutter"] == "open"
         law = worlds.load(self.truth.get("world", "W0"))
         signal = law.intensity(self.truth["physics"], app, samples).mean(1) if open_ else 0*x
+        if open_:
+            window = 50*app["distance_mm"]*1000/1000
+            signal = signal*(1 + mut.get("sensitivity-gradient", 0.)*x/window)
+            signal = signal + mut.get("background-light", 0.)
+            frac = mut.get("dead-pixels", 0.)
+            if frac:
+                dead = (np.abs(np.sin(x*12.9898 + 78.233))*43758.5453) % 1 < frac
+                signal = np.where(dead, 0., signal)
         t = ex["exposure_ms"]/1000
-        dark = det["dark_e_s"] + f.get("dark_e_s", 0.)
+        dark = det["dark_e_s"] + f.get("dark_e_s", 0.) + mut.get("dark-excess", 0.)
         electrons = t*(signal*flux*pitch*det["efficiency"] + dark)
         if self.truth["backend"] == "shot-read":
-            electrons = self.rng.poisson(electrons) + self.rng.normal(0, det["read_sigma_e"], x.shape)
-        adu = np.clip(np.rint(np.minimum(electrons, det["saturation_e"])*det["gain_adu_per_e"]),
-                      0, 2**det["bit_depth"]-1)
+            electrons = self.rng.poisson(np.maximum(electrons, 0)) + \
+                self.rng.normal(0, det["read_sigma_e"], x.shape)
+        full = det["saturation_e"]*mut.get("saturation-lower", 1.)
+        beta = mut.get("nonlinearity", 0.)
+        electrons = electrons*(1 - beta*np.clip(electrons, 0, None)/full)
+        if mut.get("double-dark-subtraction"):
+            electrons = np.maximum(electrons - t*det["dark_e_s"], 0)
+        gain = det["gain_adu_per_e"]*mut.get("gain-error", 1.)*(1 + k*mut.get("calibration-drift", 0.))
+        top = (2**det["bit_depth"]-1)*mut.get("wrong-clipping", 1.)
+        adu = np.clip(np.rint(np.minimum(electrons, full)*gain), 0, top)
         self.spent += len(x)
         return dict(status="ok", adu=adu.tolist(), assurance=verdict["assurance"],
                     mode="simulation")
