@@ -81,6 +81,9 @@ def build(rust=True):
         licenses.append((folder/'LICENSE').read_text())
     page = (HERE/'template.html').read_text().replace('__FONTS__', fonts)
     page = page.replace('/*ATLAS*/', (HERE/'atlas.css').read_text())
+    for asset in ('dome', 'socrates', 'optics'):
+        uri = 'data:image/webp;base64,' + base64.b64encode((HERE / (asset+'.webp')).read_bytes()).decode()
+        page = page.replace('asset:'+asset, uri)
     page = page.replace('__DATA__', json.dumps(data, separators=(',', ':')).replace('<',r'\u003c'))
     page = page.replace('__BUNDLE__',script.replace('</script',r'<\/script'))
     page += '\n<!--\n'+'\n'.join(licenses)+'\n-->'
