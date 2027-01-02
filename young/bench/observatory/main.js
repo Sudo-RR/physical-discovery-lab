@@ -1384,8 +1384,19 @@ dome.addEventListener("pointermove", e => {
 });
 dome.addEventListener("pointerleave", () => parallax());
 reduced.addEventListener("change", () => parallax());
-initScene();
 select(2);
+// Keep WebGL environment-map generation off the initial navigation path.
+// The case may have changed before the instrument enters view.
+const benchObserver = new IntersectionObserver(entries => {
+  if (!entries.some(entry => entry.isIntersecting)) return;
+  benchObserver.disconnect();
+  initScene();
+  if (renderer && rays) {
+    updateScene(cases[selected]);
+    changeView(view);
+  }
+}, { rootMargin: "80px" });
+benchObserver.observe(document.querySelector(".atlas"));
 new ResizeObserver(() => {
   drawGraph();
   drawGraph($("mini"));

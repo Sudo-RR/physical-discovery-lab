@@ -17,8 +17,8 @@ const { chromium } = require("playwright-core"),
       if (/^https?:/.test(r.url())) errors.push(r.url());
     });
     p.setDefaultTimeout(6500);
-    await p.goto("file://" + process.cwd() + "/socrates.html");
-    await p.locator("#stage canvas").waitFor();
+    await p.goto("file://" + process.cwd() + "/socrates.html", {timeout: 30000});
+    await p.locator("#model-2").waitFor();
     const data = await p.evaluate(() => window.CAMPAIGN);
     for (const id of [0, 1, 3, 2]) {
       const row = p.locator("#model-" + id);
@@ -38,6 +38,9 @@ const { chromium } = require("playwright-core"),
     }
     assert.equal(await p.locator("#scores i").count(), 12);
     assert.equal(await p.locator("#scores .denied").count(), 3);
+    await p.click(".plate");
+    await p.locator("#stage canvas").waitFor({timeout: 30000});
+    assert.equal(await p.innerText("#stage-title"), "Partial coherence");
     await p.click("[data-open=studio]");
     await p.locator("#dialog-content img").evaluate((img) => img.decode());
     await p.keyboard.press("Escape");
