@@ -26,3 +26,11 @@ No row claims sim-to-real validation or an empirical discovery.
 Equivalence: the agent can report "indistinguishable within searched domain", which means a finite search found no separating admissible design. It never claims mathematical or observational equivalence.
 
 No row may be called complete until its gate passes on held-out seeds and, for rows 5 and 8, the pending live run or formal evidence exists.
+
+## Experimental independence
+
+`young/independence/` audits every investigation for the prohibited dependency
+patterns A–G and classifies its independence. Every existing benchmark and replay
+result is **I0 (self-consistency)**, because the simulated world and the scientist
+share the same propagation code. None of them is independent evidence for the
+optical law they recover.
