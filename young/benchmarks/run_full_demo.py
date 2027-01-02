@@ -262,9 +262,10 @@ def diagnosis(result, truth):
     return bool(ok)
 
 
-def investigate(scenario, seed, backend, method="agent", journal=None, prefix=""):
+def investigate(scenario, seed, backend, method="agent", journal=None, prefix="",
+                truth_override=None):
     s = SCENARIOS[scenario]
-    truth = truth_for(scenario, seed, backend)
+    truth = truth_override if truth_override is not None else truth_for(scenario, seed, backend)
     proc, audit_r = launch(truth)
     journal = journal or Journal("0"*40, int(seed), {"benchmark": "evaluation"})
     config = dict(s.get("config", {}), **METHODS[method])
