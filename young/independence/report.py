@@ -15,10 +15,13 @@ def run(trace):
     runs = sorted({"/".join(e["id"].split("/")[:2]) for e in events})
     registry = ydse(trace["header"]["commit"])
     out = []
+    from worlds import FAMILIES
     for r in runs:
-        g = build(events, r + "/")
+        disclosed = [e for e in events if e["id"] == r + "/evaluator"]
+        family = disclosed[0]["data"]["results"]["truth"].get("world", "W0") if disclosed else "W0"
+        g = build(events, r + "/", FAMILIES[family].replace(".", "/") + ".py")
         report = audit(g)
-        out.append(dict(investigation=r, graph_sha256=g.export()["sha256"], **report))
+        out.append(dict(investigation=r, world=family, graph_sha256=g.export()["sha256"], **report))
     return dict(schema="young.independence/1", commit=trace["header"]["commit"],
                 registry=registry.export(), target=[a.id for a in registry.targets()],
                 investigations=out)

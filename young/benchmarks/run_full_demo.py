@@ -99,6 +99,29 @@ def insufficient(rng):
     return dict(physics=wave(rng, .5, 1), faults={"flux_scale": .003})
 
 
+def x2(rng):
+    return dict(physics=dict(response="ballistic", envelope=False, visibility=0.,
+                             spread_rad=float(rng.uniform(.02, .08))), faults={})
+
+
+def x3(rng):
+    p = dict(response="jones", envelope=True, visibility=1., kappa=float(rng.uniform(-1, 1)),
+             phi=0. if rng.random() < .5 else float(rng.uniform(.5, 1.5)),
+             eps=0. if rng.random() < .5 else float(rng.choice([-1, 1])*rng.uniform(.03, .08)))
+    if p["kappa"] >= 0 and not p["phi"] and not p["eps"]:
+        p["visibility"] = p["kappa"]  # inside the partial-wave family
+    return dict(physics=p, faults={})
+
+
+def in_family(truth):
+    p = truth["physics"]
+    return p.get("kappa", 0) >= 0 and not p.get("phi") and not p.get("eps")
+
+
+def correct_transport(result, truth):
+    return (result["leader_class"] or {}).get("fringes") is False
+
+
 def _map(d):
     return max(d, key=d.get) if d else None
 
@@ -158,6 +181,13 @@ SCENARIOS = {
         physics=wave(r, .9, 1), faults={}), expect={"indistinguishable within searched domain"}),
     "C4-insufficient": dict(public=[BALLISTIC, FINITE], truth=insufficient,
                             expect={"inconclusive", "search exhausted"}, config=dict(batches=2)),
+    # Alternative hidden worlds with independent implementations (adversarial spec §14).
+    "X1-fresnel-world": dict(public=[BALLISTIC, FINITE], truth=lambda r: dict(
+        physics=wave(r, .2, .9), faults={}), correct=correct_partial, world="W1"),
+    "X2-transport-world": dict(public=[BALLISTIC, FINITE], truth=x2, correct=correct_transport,
+                               world="W2", rejected_ok=True),
+    "X3-response-world": dict(public=[BALLISTIC, FINITE], truth=x3, correct=correct_partial,
+                              world="W3", rejected_ok="out-of-family"),
 }
 CORE = ("S1-particle-wave", "S2-ideal-finite", "S4a-partial-coherence-faults",
          "S4b-pure-detector-fault", "S5-polarisation")
@@ -168,7 +198,8 @@ METHODS = dict(agent={}, random=dict(design="random"), rms=dict(design="rms"),
 def truth_for(scenario, seed, backend):
     rng = np.random.default_rng([seed, sorted(SCENARIOS).index(scenario)])
     t = SCENARIOS[scenario]["truth"](rng)
-    return dict(t, seed=int(seed), backend=backend, budget=1024)
+    return dict(t, seed=int(seed), backend=backend, budget=1024,
+                world=SCENARIOS[scenario].get("world", "W0"))
 
 
 def launch(truth):
@@ -207,8 +238,15 @@ def category(result, truth, scenario):
             return "correct"
         return "wrong" if result["outcome"] == "supported" else (
             "rejected" if result["outcome"] == "all rejected" else "inconclusive")
+    if s.get("rejected_ok") == "out-of-family" and not in_family(truth):
+        # Truth outside every public and grammar family: only rejection is correct.
+        if result["outcome"] == "all rejected":
+            return "correct"
+        return "wrong" if result["outcome"] == "supported" else "inconclusive"
     if result["outcome"] == "supported":
         return "correct" if s["correct"](result, truth) else "wrong"
+    if result["outcome"] == "all rejected" and s.get("rejected_ok") is True:
+        return "correct"
     return "rejected" if result["outcome"] == "all rejected" else "inconclusive"  # abstained
 
 

@@ -108,11 +108,18 @@ def imports(path):
     return out
 
 
-def structure(g, world="benchmarks/world.py", scientist=("agents/theories.py",
+def structure(g, world="worlds/analytical.py", scientist=("agents/theories.py",
                                                          "agents/inference.py")):
-    """Which code implements the hidden world and which implements predictions."""
-    g.node("world", "hidden-state", 0, "simulated instrument (benchmarks/world.py)")
-    world_uses = imports(ROOT/world)
+    """Which code implements the hidden world and which implements predictions.
+    The instrument shell (benchmarks/world.py) only validates and admits; the
+    optical law comes from the world family module."""
+    g.node("world", "hidden-state", 0, f"hidden world ({world})", module=world)
+    world_uses = imports(ROOT/world) | {(m, n) for m, n in imports(ROOT/"benchmarks/world.py")
+                                        if not m.startswith("agents")}
+    # Follow imports inside the worlds package so shared helpers are attributed.
+    for module, name in list(world_uses):
+        if module.startswith("worlds.") and (ROOT/(module.replace(".", "/") + ".py")).exists():
+            world_uses |= imports(ROOT/(module.replace(".", "/") + ".py"))
     for f in scientist:
         g.node(f"predict:{f}", "propagation-solver", 0, f"scientist predictions ({f})")
     for module, name in sorted(world_uses):
@@ -136,9 +143,9 @@ KIND = dict(Theory="hypothesis", Proposal="experimental-design", Decision="decis
             Posterior="conclusion", Assessment="conclusion")
 
 
-def build(events, prefix=""):
+def build(events, prefix="", world_module="worlds/analytical.py"):
     """Graph of one investigation from its journal events (ids starting with prefix)."""
-    g = structure(Graph())
+    g = structure(Graph(), world_module)
     g.node("admission", "decision-rule", 0, "young_manifest + validate_manifest")
     mine = [e for e in events if e["id"].startswith(prefix)]
     rank = {e["id"]: i + 1 for i, e in enumerate(mine)}
