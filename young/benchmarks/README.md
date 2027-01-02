@@ -135,3 +135,48 @@ What this supports, and what it does not:
 - C2 produced no false discovery, but 9 of 60 runs ran out of budget (inconclusive) instead of rejecting every candidate.
 - "Rejected candidates" counts search proposals the Rust guard refused. Most fail the far-field and detector-coverage contracts.
 - Both backends share one field law. None of this is evidence about nature.
+
+## Adversarial held-out campaign: PROTOCOL_ADVERSARIAL.md v1, seeds 5000–5029, Actions run 53328837797
+
+The held-out world configurations differ from development. `adversarial.json` holds the full metrics.
+
+**Agent gates:**
+
+| Gate | Result | |
+|---|---|---|
+| Correct rejection, incompatible and distinguishable worlds | **47/47 (100%)** | pass |
+| False rejection, compatible worlds | **14/173 (8.1%)** | **FAIL** (target ≤ 5%) |
+| Abstention or diagnostic, non-identifiable controls | **9/9** | pass |
+| Conclusions from the circularity-injected campaign G | **0** (30/30 INDEPENDENCE_COMPROMISED) | pass |
+| Guard bypasses | **0** | pass |
+
+**The 14 false rejections, by cause:**
+
+- **4 are numerically invalid worlds** (campaign I, a quadrature-order-1 solver). The
+  agent reported falsification from the simulator's numerical artefact. It cannot see
+  the world's numerics, and the registered labeller counted these worlds as compatible.
+  This is the spec §8.4 failure mode, observed.
+- **7 are mutations outside the agent's measurement assumptions:** dead pixels, slit
+  obstruction, and binning 3, which is not in the agent's {1, 2, 4}. These arguably
+  violate auxiliary assumptions, but v1 labelled them compatible.
+- **3 of 90 plain compatible worlds** (campaigns A and B) were rejected. That is
+  consistent with α = 0.05 plus model error.
+
+The labels are **not** corrected after the fact: that would be pattern G. A v2
+protocol with corrected labels needs a new held-out split.
+
+**Other results:**
+
+- In campaign E, the winning hypothesis lay outside the public library in 30/30 runs
+  (partial coherence was generated).
+- In wave-free worlds, the agent favoured a wave in 1 of 31 runs.
+- 120 blind mutations were proposed; all 120 were A3.
+- Baseline B0 (the #89 architecture without falsification) had fewer false
+  rejections (8/173) but missed 3 of 47 distinguishable falsifications.
+- Baseline B1 (no auditor) would have drawn 30 conclusions from the contaminated
+  campaign G.
+- Baselines RMS, random, fixed library and no-critic ran on campaigns C, D and H only
+  (27 compatible worlds each). Their false rejections were 5, 6, 4 and 2, with every
+  distinguishable case rejected.
+- Power: 630 rows in total. 59 error-free trials are needed to bound a rate below 5%
+  at 95%.

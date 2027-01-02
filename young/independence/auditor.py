@@ -101,10 +101,29 @@ def classify(g):
                            meaning="world and scientist share prediction code: a "
                                    "self-consistency test, not independent evidence"))
     elif world is not None:
-        labels.append(dict(level="I1" if world.meta.get("same_assumptions", True) else "I2",
-                           meaning="independently implemented world"))
+        labels.append(dict(level="I1", meaning="world implemented independently of the "
+                                               "scientist's prediction code"))
+        formulation = _formulation(world.meta.get("module", ""))
+        if formulation and "Fraunhofer" not in formulation:
+            labels.append(dict(level="I2", formulation=formulation,
+                               meaning="world uses a different computational formulation from "
+                                       "the Fraunhofer approximation the scientist tests"))
     if world is not None and world.meta.get("precommitted_population") and \
             not any(e.dst == "world" and g.nodes[e.src].type == "hypothesis" for e in g.edges):
         labels.append(dict(level="I3", meaning="world drawn blind from a precommitted population"))
     assert all(x["level"] != "I4" for x in labels)  # no synthetic run is external evidence
     return labels
+
+
+def _formulation(module):
+    """Declared FORMULATION string of a world module, read without importing it."""
+    import ast
+    from independence.graph import ROOT
+    path = ROOT/module
+    if not module or not path.exists():
+        return None
+    for n in ast.parse(path.read_text()).body:
+        if isinstance(n, ast.Assign) and any(getattr(t, "id", "") == "FORMULATION"
+                                             for t in n.targets):
+            return ast.literal_eval(n.value)
+    return None

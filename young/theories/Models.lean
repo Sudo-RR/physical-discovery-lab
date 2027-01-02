@@ -84,6 +84,29 @@ theorem normalised {n : ℕ} (w : Fin n → ℝ) (h : (∑ j, w j) ≠ 0) :
   simp only [div_eq_mul_inv, ← Finset.sum_mul]
   exact mul_inv_cancel₀ h
 
+/-! LA-04 limiting cases and the W3 admissibility bound. -/
+
+theorem zero_cross_term (a d k : ℝ) : partialWave a d k 0 = incoherent a k := by
+  simp [partialWave]
+
+theorem perfect_coherence (a d k : ℝ) : partialWave a d k 1 = finiteWave a d k := rfl
+
+theorem equal_intensity (u phase : ℝ) :
+    channel u u phase = 2*u^2*(1 + Real.cos phase) := by
+  unfold channel
+  ring
+
+/-- Generalised two-beam response with |c| ≤ 1 (c = κ cos(δ + φ)) is non-negative:
+a² + b² + 2cab ≥ 0 for amplitudes a = √I₁, b = √I₂. -/
+theorem response_nonneg (a b c : ℝ) (h : |c| ≤ 1) : 0 ≤ a^2 + b^2 + 2*c*a*b := by
+  have hc := abs_le.mp h
+  nlinarith [mul_nonneg (by linarith : (0:ℝ) ≤ 1 + c) (sq_nonneg (a + b)),
+             mul_nonneg (by linarith : (0:ℝ) ≤ 1 - c) (sq_nonneg (a - b))]
+
+#print axioms zero_cross_term
+#print axioms perfect_coherence
+#print axioms equal_intensity
+#print axioms response_nonneg
 #print axioms narrow
 #print axioms visibility_zero
 #print axioms even

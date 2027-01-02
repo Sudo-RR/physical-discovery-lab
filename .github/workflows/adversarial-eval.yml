@@ -1,0 +1,64 @@
+name: Adversarial evaluation
+# Frozen adversarial campaign (young/benchmarks/PROTOCOL_ADVERSARIAL.md). Runs on
+# GitHub Actions only. Held-out needs the pinned protocol hash.
+on:
+  workflow_dispatch:
+    inputs:
+      split:
+        description: development or held-out
+        default: held-out
+  push:
+    paths:
+      - "young/benchmarks/adversarial.py"
+      - "young/benchmarks/PROTOCOL_ADVERSARIAL.md"
+      - ".github/workflows/adversarial-eval.yml"
+permissions:
+  contents: read
+jobs:
+  campaign:
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    strategy:
+      fail-fast: false
+      matrix:
+        campaign: [A, B, C, D, E, F, G, H, I]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python3 -m pip install -r young/requirements.txt
+      - run: cargo build --release --locked --offline
+        working-directory: young/young_manifest
+      - name: Agent and baselines
+        working-directory: young
+        run: |
+          methods=agent
+          case "${{ matrix.campaign }}" in C|D|H) methods=agent,random,rms,fixed,no-critic;; esac
+          python3 benchmarks/adversarial.py --campaign ${{ matrix.campaign }} \
+            --split ${{ github.event.inputs.split || 'held-out' }} --methods $methods --out parts
+      - uses: actions/upload-artifact@v4
+        with:
+          name: adv-${{ matrix.campaign }}
+          path: young/parts/
+  aggregate:
+    needs: campaign
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python3 -m pip install -r young/requirements.txt
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: adv-*
+          merge-multiple: true
+          path: young/parts
+      - run: python3 benchmarks/adversarial.py --aggregate parts
+        working-directory: young
+      - uses: actions/upload-artifact@v4
+        with:
+          name: adversarial
+          path: young/parts/adversarial.json

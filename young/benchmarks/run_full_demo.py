@@ -99,6 +99,29 @@ def insufficient(rng):
     return dict(physics=wave(rng, .5, 1), faults={"flux_scale": .003})
 
 
+def x2(rng):
+    return dict(physics=dict(response="ballistic", envelope=False, visibility=0.,
+                             spread_rad=float(rng.uniform(.02, .08))), faults={})
+
+
+def x3(rng):
+    p = dict(response="jones", envelope=True, visibility=1., kappa=float(rng.uniform(-1, 1)),
+             phi=0. if rng.random() < .5 else float(rng.uniform(.5, 1.5)),
+             eps=0. if rng.random() < .5 else float(rng.choice([-1, 1])*rng.uniform(.03, .08)))
+    if p["kappa"] >= 0 and not p["phi"] and not p["eps"]:
+        p["visibility"] = p["kappa"]  # inside the partial-wave family
+    return dict(physics=p, faults={})
+
+
+def in_family(truth):
+    p = truth["physics"]
+    return p.get("kappa", 0) >= 0 and not p.get("phi") and not p.get("eps")
+
+
+def correct_transport(result, truth):
+    return (result["leader_class"] or {}).get("fringes") is False
+
+
 def _map(d):
     return max(d, key=d.get) if d else None
 
@@ -158,6 +181,13 @@ SCENARIOS = {
         physics=wave(r, .9, 1), faults={}), expect={"indistinguishable within searched domain"}),
     "C4-insufficient": dict(public=[BALLISTIC, FINITE], truth=insufficient,
                             expect={"inconclusive", "search exhausted"}, config=dict(batches=2)),
+    # Alternative hidden worlds with independent implementations (adversarial spec §14).
+    "X1-fresnel-world": dict(public=[BALLISTIC, FINITE], truth=lambda r: dict(
+        physics=wave(r, .2, .9), faults={}), correct=correct_partial, world="W1"),
+    "X2-transport-world": dict(public=[BALLISTIC, FINITE], truth=x2, correct=correct_transport,
+                               world="W2", rejected_ok=True),
+    "X3-response-world": dict(public=[BALLISTIC, FINITE], truth=x3, correct=correct_partial,
+                              world="W3", rejected_ok="out-of-family"),
 }
 CORE = ("S1-particle-wave", "S2-ideal-finite", "S4a-partial-coherence-faults",
          "S4b-pure-detector-fault", "S5-polarisation")
@@ -168,7 +198,8 @@ METHODS = dict(agent={}, random=dict(design="random"), rms=dict(design="rms"),
 def truth_for(scenario, seed, backend):
     rng = np.random.default_rng([seed, sorted(SCENARIOS).index(scenario)])
     t = SCENARIOS[scenario]["truth"](rng)
-    return dict(t, seed=int(seed), backend=backend, budget=1024)
+    return dict(t, seed=int(seed), backend=backend, budget=1024,
+                world=SCENARIOS[scenario].get("world", "W0"))
 
 
 def launch(truth):
@@ -207,8 +238,15 @@ def category(result, truth, scenario):
             return "correct"
         return "wrong" if result["outcome"] == "supported" else (
             "rejected" if result["outcome"] == "all rejected" else "inconclusive")
+    if s.get("rejected_ok") == "out-of-family" and not in_family(truth):
+        # Truth outside every public and grammar family: only rejection is correct.
+        if result["outcome"] == "all rejected":
+            return "correct"
+        return "wrong" if result["outcome"] == "supported" else "inconclusive"
     if result["outcome"] == "supported":
         return "correct" if s["correct"](result, truth) else "wrong"
+    if result["outcome"] == "all rejected" and s.get("rejected_ok") is True:
+        return "correct"
     return "rejected" if result["outcome"] == "all rejected" else "inconclusive"  # abstained
 
 
@@ -224,9 +262,10 @@ def diagnosis(result, truth):
     return bool(ok)
 
 
-def investigate(scenario, seed, backend, method="agent", journal=None, prefix=""):
+def investigate(scenario, seed, backend, method="agent", journal=None, prefix="",
+                truth_override=None):
     s = SCENARIOS[scenario]
-    truth = truth_for(scenario, seed, backend)
+    truth = truth_override if truth_override is not None else truth_for(scenario, seed, backend)
     proc, audit_r = launch(truth)
     journal = journal or Journal("0"*40, int(seed), {"benchmark": "evaluation"})
     config = dict(s.get("config", {}), **METHODS[method])
@@ -257,7 +296,47 @@ def investigate(scenario, seed, backend, method="agent", journal=None, prefix=""
                                 assurance=sorted({d["assurance"] for d in executed}))
     result["category"] = category(result, truth, scenario)
     result["diagnosis"] = diagnosis(result, truth)
+    result["falsification"] = falsify(agent, journal, truth, prefix)
+    result["_batches"] = agent.batches  # in-process only; callers must drop it before JSON
     return result, truth
+
+
+def falsify(agent, journal, truth, prefix):
+    """Evaluator-side falsification assessment of the target hypothesis (spec §15-16).
+    The test uses only the agent's data; the independence audit also needs the
+    world family, which only the evaluator knows."""
+    from falsification.decision import assess, witness
+    from independence.auditor import audit
+    from independence.graph import build
+    from worlds import FAMILIES
+    events = json.loads(journal.export())["events"]
+    module = FAMILIES[truth.get("world", "W0")].replace(".", "/") + ".py"
+    independence = audit(build(events, prefix, module))
+    a = assess(agent.batches, agent.population, independence)
+    a["witness"] = witness(a, agent.batches, [b.manifest for b in agent.batches], independence)
+    a["ground_truth"] = compatibility(truth)
+    return a
+
+
+def compatibility(truth):
+    """Evaluator label: is the hidden world compatible with coherent superposition
+    under the declared auxiliary and measurement assumptions?"""
+    p = truth["physics"]
+    muts = dict(truth.get("mutations", []))
+    if p["response"] == "null" or truth["faults"].get("flux_scale", 1) < .01:
+        return "non-identifiable"
+    if truth.get("world", "W0") == "W2" or p["response"] == "ballistic":
+        return "incompatible"
+    if p.get("phase") or p.get("phi") or p.get("eps") or p.get("kappa", 0) < 0:
+        return "incompatible"
+    if not p.get("envelope", True):
+        return "auxiliary-violated"  # behaves as point slits despite the declared width
+    if truth.get("world") == "W3":
+        return "approximate"  # W3's magnitude cross term equals superposition only in the far field
+    if {"detector-displacement", "background-light", "slit-asymmetry",
+            "aperture-displacement", "detector-tilt"} & set(muts):
+        return "auxiliary-violated"
+    return "compatible"
 
 
 def wilson(k, n, z=1.96):

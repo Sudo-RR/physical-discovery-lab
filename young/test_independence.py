@@ -98,3 +98,17 @@ class DesignBias(unittest.TestCase):
                 finish(proc, audit_fd)
             chosen.append([b.manifest for b in s.batches])
         self.assertEqual(chosen[0], chosen[1])
+
+
+class WorldClassification(unittest.TestCase):
+    def test_independent_worlds_are_not_self_consistency(self):
+        from independence.graph import Graph, structure
+        from independence.auditor import classify
+        levels = {}
+        for module in ("worlds/analytical.py", "worlds/fresnel.py", "worlds/transport.py",
+                       "worlds/response.py"):
+            levels[module] = sorted(c["level"] for c in classify(structure(Graph(), module)))
+        self.assertEqual(levels["worlds/analytical.py"], ["I0"])
+        self.assertEqual(levels["worlds/fresnel.py"], ["I1", "I2"])
+        for m in ("worlds/transport.py", "worlds/response.py"):
+            self.assertNotIn("I0", levels[m])

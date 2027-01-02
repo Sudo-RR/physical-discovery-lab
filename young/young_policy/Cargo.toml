@@ -1,0 +1,17 @@
+[package]
+name = "young_policy"
+version = "0.1.0"
+edition = "2021"
+description = "Reference contracts RA-01..RA-10 for the adversarial investigation architecture (unverified; Aristotle Run 6 candidates)"
+publish = false
+
+[lib]
+path = "src/lib.rs"
+
+[dependencies]
+
+[profile.dev]
+overflow-checks = true
+
+[profile.release]
+overflow-checks = true

@@ -16,6 +16,9 @@ jobs:
         run: |
           cargo test --locked --offline
           cargo build --release --locked --offline
+      - name: Test the reference policy contracts (unverified, Aristotle Run 6 candidates)
+        working-directory: young/young_policy
+        run: cargo test --locked --offline
       - run: python3 -m unittest discover -s young -v
       - name: Verify the archived replay trace against its pinned head
         working-directory: young
@@ -61,6 +64,7 @@ jobs:
           lake build Young
           set -o pipefail
           lake env lean theories/Models.lean | tee axioms.txt
+          lake env lean theories/Independence.lean | tee -a axioms.txt
           # Only the standard Lean/Mathlib axioms are allowed; sorryAx or new axioms fail.
           if grep -o "depends on axioms: \[[^]]*\]" axioms.txt | grep -vE "^depends on axioms: \[(propext|Classical.choice|Quot.sound)(, (propext|Classical.choice|Quot.sound))*\]$"; then exit 1; fi
           grep -q "depends on axioms" axioms.txt

@@ -18,26 +18,8 @@ import numpy as np
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
-from agents import manifest as eac  # noqa: E402
-from backends.fast_analytical import jones, parts  # noqa: E402
-
-
-def truth_intensity(physics, design, x):
-    if physics["response"] == "null":
-        return np.zeros_like(x)
-    if physics["response"] == "ballistic":
-        return np.full_like(x, .5*np.sum(jones(design)**2)/design.bench.slits)
-    point = not physics["envelope"]
-    coherent, independent = parts(design, x, point=point, phase=physics.get("phase", 0.))
-    tagged = len(set(design.tags_deg)) > 1
-    if physics["response"] == "blind" and tagged:
-        from dataclasses import replace
-        coherent, independent = parts(replace(design, tags_deg=()), x, point=point,
-                                      phase=physics.get("phase", 0.))
-    if physics["response"] == "erase" and tagged:
-        coherent = independent
-    v = physics["visibility"]
-    return v*coherent + (1-v)*independent
+from agents import manifest as eac  # noqa: E402  (admission only: validation and guard)
+import worlds  # noqa: E402
 
 
 class World:
@@ -45,6 +27,7 @@ class World:
         self.truth = truth
         self.rng = np.random.default_rng(truth["seed"])
         self.spent = 0
+        self.acquisitions = 0
         self.log = []
 
     def snapshot(self, manifest):
@@ -67,29 +50,70 @@ class World:
         if not allowed:
             return dict(status="refused", reasons=verdict["reasons"],
                         assurance=verdict["assurance"])
-        f = self.truth["faults"]
-        design = eac.design_of(manifest, binning=f.get("binning", 1))
-        from dataclasses import replace
-        drift = 1 + self.rng.normal()*f.get("drift_ppm", 0.)*1e-6
-        bench = replace(design.bench, distance_mm=design.bench.distance_mm*drift,
-                        photons_per_um_s=design.bench.photons_per_um_s*f.get("flux_scale", 1.))
-        design = replace(design, bench=bench)
-        d = design.sensor
-        n = d.integration_samples
-        x = np.asarray(manifest["specification"]["positions_um"], float)
-        samples = x[:, None] + ((np.arange(n)+.5)/n-.5)*d.pitch_um
-        open_ = manifest["specification"]["shutter"] == "open"
-        signal = truth_intensity(self.truth["physics"], design, samples).mean(1) if open_ else 0*x
-        t = design.protocol.exposure_s
-        dark = d.dark_e_s + f.get("dark_e_s", 0.)
-        electrons = t*(signal*bench.photons_per_um_s*d.pitch_um*d.efficiency + dark)
-        if self.truth["backend"] == "shot-read":
-            electrons = self.rng.poisson(electrons) + self.rng.normal(0, d.read_sigma_e, x.shape)
-        adu = np.clip(np.rint(np.minimum(electrons, d.saturation_e)*d.gain_adu_per_e),
-                      0, 2**d.bit_depth-1)
+        adu, x = self.render(manifest)
         self.spent += len(x)
         return dict(status="ok", adu=adu.tolist(), assurance=verdict["assurance"],
                     mode="simulation")
+
+
+    def render(self, manifest, noise=None):
+        """ADU for an admitted manifest. noise=False gives the noise-free expectation
+        (evaluator use only: it needs the hidden truth)."""
+        f = self.truth["faults"]
+        mut = dict(self.truth.get("mutations", []))
+        k = self.acquisitions
+        self.acquisitions += 1
+        spec, ex, det = manifest["specification"], manifest["execution"], eac.CAPABILITIES["detector"]
+        binning = int(mut.get("pixel-binning", f.get("binning", 1)))
+        drift = 1 + self.rng.normal()*f.get("drift_ppm", 0.)*1e-6
+        # The apparatus is read from the integer manifest here, not through scientist code.
+        app = dict(slits=spec["slits"], slit_um=float(spec["slit_um"]),
+                   separation_um=float(spec["separation_um"]),
+                   wavelength_nm=float(spec["wavelength_nm"]),
+                   distance_mm=float(spec["distance_mm"])*drift, tag_deg=spec["tag_deg"],
+                   analyser_deg=spec["analyser_deg"], manifest=manifest, binning=binning)
+        from mutations.executor import app_mutations
+        app.update(app_mutations(self.truth.get("mutations", []), app))
+        flux = (eac.CAPABILITIES["flux_per_power"]*ex["power"]/ex["divisor"]
+                * f.get("flux_scale", 1.)*mut.get("source-intensity", 1.))
+        pitch = spec["pitch_um"]*binning
+        n = det["integration_samples"]
+        x = np.asarray(spec["positions_um"], float)
+        # Detector position errors: displacement, alignment drift, vibration, sign fault.
+        shift = mut.get("detector-displacement", 0.) + k*mut.get("alignment-drift", 0.)
+        if mut.get("vibration"):
+            shift += self.rng.normal(0, mut["vibration"])
+        if mut.get("coordinate-sign-error"):
+            actual = -x + shift if not shift else x - shift
+        else:
+            actual = x + shift
+        samples = actual[:, None] + ((np.arange(n)+.5)/n-.5)*pitch
+        open_ = spec["shutter"] == "open"
+        law = worlds.load(self.truth.get("world", "W0"))
+        signal = law.intensity(self.truth["physics"], app, samples).mean(1) if open_ else 0*x
+        if open_:
+            window = 50*app["distance_mm"]*1000/1000
+            signal = signal*(1 + mut.get("sensitivity-gradient", 0.)*x/window)
+            signal = signal + mut.get("background-light", 0.)
+            frac = mut.get("dead-pixels", 0.)
+            if frac:
+                dead = (np.abs(np.sin(x*12.9898 + 78.233))*43758.5453) % 1 < frac
+                signal = np.where(dead, 0., signal)
+        t = ex["exposure_ms"]/1000
+        dark = det["dark_e_s"] + f.get("dark_e_s", 0.) + mut.get("dark-excess", 0.)
+        electrons = t*(signal*flux*pitch*det["efficiency"] + dark)
+        if (self.truth["backend"] == "shot-read") if noise is None else noise:
+            electrons = self.rng.poisson(np.maximum(electrons, 0)) + \
+                self.rng.normal(0, det["read_sigma_e"], x.shape)
+        full = det["saturation_e"]*mut.get("saturation-lower", 1.)
+        beta = mut.get("nonlinearity", 0.)
+        electrons = electrons*(1 - beta*np.clip(electrons, 0, None)/full)
+        if mut.get("double-dark-subtraction"):
+            electrons = np.maximum(electrons - t*det["dark_e_s"], 0)
+        gain = det["gain_adu_per_e"]*mut.get("gain-error", 1.)*(1 + k*mut.get("calibration-drift", 0.))
+        top = (2**det["bit_depth"]-1)*mut.get("wrong-clipping", 1.)
+        adu = np.clip(np.rint(np.minimum(electrons, full)*gain), 0, top)
+        return adu, x
 
 
 AGENT_OPERATIONS = ("capabilities", "execute")
