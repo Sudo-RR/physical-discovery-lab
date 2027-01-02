@@ -603,6 +603,8 @@ function select(i, fromOrbit = false) {
   const node = document.querySelector('[data-case="' + i + '"]');
   if (node && active.matches("[data-case]")) node.focus({preventScroll:true});
   refreshOverview();
+  $("activeCase").textContent = pad(i) + " · " + name(c);
+  $("benchCaption").textContent = "Illustration  ·  Open " + name(c) + " in 3D ↗";
   renderOrbit();
   if (active.matches(".orbital-node"))
     $("orbit").querySelector(".selected")?.focus({preventScroll:true});
@@ -630,6 +632,7 @@ function select(i, fromOrbit = false) {
     ? "600 integrated pixel means · relative brightness"
     : "Admission check · " + status(c);
   drawGraph();
+  drawGraph($("mini"));
   drawField();
   updateScene(c);
 }
@@ -1367,19 +1370,47 @@ document.addEventListener("click", (e) => {
   if (b) openModal(b.dataset.open);
 });
 $("zoomPlot").onclick = $("chart").onclick = () => openModal("plot");
-initScene();
+// Ambient parallax only. No scientific input is bound to pointer movement.
+const dome = document.querySelector(".cosmos");
+const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+function parallax(x = 0, y = 0) {
+  dome.style.setProperty("--dx", x + "px");
+  dome.style.setProperty("--dy", y + "px");
+}
+dome.addEventListener("pointermove", e => {
+  if (reduced.matches || e.pointerType === "touch") return;
+  const rect = dome.getBoundingClientRect();
+  parallax(24*((e.clientX-rect.left)/rect.width-.5),18*((e.clientY-rect.top)/rect.height-.5));
+});
+dome.addEventListener("pointerleave", () => parallax());
+reduced.addEventListener("change", () => parallax());
 select(2);
+// Keep WebGL environment-map generation off the initial navigation path.
+// The case may have changed before the instrument enters view.
+const benchObserver = new IntersectionObserver(entries => {
+  if (!entries.some(entry => entry.isIntersecting)) return;
+  benchObserver.disconnect();
+  initScene();
+  if (renderer && rays) {
+    updateScene(cases[selected]);
+    changeView(view);
+  }
+}, { rootMargin: "80px" });
+benchObserver.observe(document.querySelector(".atlas"));
 new ResizeObserver(() => {
   drawGraph();
+  drawGraph($("mini"));
   drawField();
 }).observe($("chart").parentElement);
 window.addEventListener("resize", () => {
   drawGraph();
+  drawGraph($("mini"));
   drawField();
   if (!$("modal").hidden && $("largePlot")) drawGraph($("largePlot"));
 });
 document.fonts.ready.then(() => {
   drawGraph();
+  drawGraph($("mini"));
   drawField();
   if (!$("modal").hidden && $("largePlot")) drawGraph($("largePlot"));
 });

@@ -1240,33 +1240,56 @@
       <header class="header">
         <div class="brand">
           <div aria-hidden="true" class="brand-mark"></div>
-          <b>Socrates</b>
+          <b>Socrates<small>The Living Observatory</small></b>
         </div>
         <nav aria-label="Workspace">
           <button class="nav-btn active" data-open="investigation">
             Guided paper</button
-          ><button class="nav-btn" data-open="method">Methods</button
+          ><a class="nav-btn" href="#inspect">25 cases</a><button class="nav-btn" data-open="method">Methods</button
           ><button class="nav-btn" data-open="sources">Research</button><button class="nav-btn" data-open="platform">12 workflows</button>
         </nav>
         <div class="session">
           <span class="dot"></span> IN SILICO <span>·</span> SYNTHETIC
         </div>
       </header>
-      <div class="title-row">
-        <div>
-          <div class="overline">
-            <span class="dot"></span> OPTICS / YOUNG'S DOUBLE SLIT
-          </div>
-          <h1>What makes the fringes fade?</h1>
-        </div>
-        <p class="title-brief">
-          Select a curve to change the model. Drag the bench to rotate it. <a href="#inspect">Explore all 25 cases ↓</a>
-        </p>
-      </div>
-      <section class="atlas" aria-label="Investigation overview">
-<section class="rivals tile"><button data-open="hypotheses">01　Rival theories ↗</button><div id="curves"></div></section>
-<button class="tile designs" data-open="search"><b>02　Design search ↗</b><span id="scores"></span><span id="ranking"></span></button>
-<section class="panel centre" aria-label="Experimental stage">
+      <section class="cosmos" aria-label="Living Observatory">
+<aside class="rail">
+<div class="glass intro"><small>INVESTIGATION 01</small><h1>Young’s double slit</h1><em>What makes the fringes fade?</em></div>
+<section class="glass"><button data-open="hypotheses" class="heading">Theory space · 𝒯 ›</button><div id="curves"></div>
+<button data-open="evidence" class="heading">Formalisation · Lean ›</button>
+<button class="law" data-open="theory">I ∝ sinc²(αx) [1 + V cos(2βx)]<span id="period"></span></button>
+<button data-open="atlas" class="heading">Key assumptions ›</button><ul><li>Far-field approximation</li><li>Finite slit width</li><li>Calibrated sensor</li></ul></section>
+<button class="glass prompt" data-open="atlas"><small>SOCRATIC PROBE</small><strong id="objection"></strong><span id="check"></span></button>
+</aside>
+<div class="dome">
+<section class="sphere math" aria-label="Mathematical admissibility">
+<h2><i>𝒯</i>Mathematical admissibility</h2><span class="subtitle">Theory space · Formalisation · Proof · Consistency</span><span class="notation">Δx = λL / d</span><span class="notation rightEq">0 ≤ V ≤ 1</span>
+<div class="wing west"><button data-open="hypotheses">Rival models</button><button data-open="theory">Phase law</button><button data-open="atlas">Assumptions</button></div>
+<div class="wing east"><button data-open="evidence">Lean proofs</button><button data-open="sources">Research</button><button data-open="guide">Overview</button></div>
+<section class="sphere physics" aria-label="Physical admissibility">
+<h2><i>𝒫</i>Physical admissibility</h2><span class="subtitle">Apparatus · Simulation · Measurement · EaC</span>
+<a class="plate" href="#apparatus"><span id="benchCaption"></span></a>
+<div class="wing west"><a href="#apparatus">3D bench</a><button data-open="plot">Simulation</button><button data-open="search">Design search</button><button data-open="studio">Studio view</button></div>
+<div class="wing east"><button data-open="operations">Rust guards</button><button data-open="method">EaC layers</button><button data-open="platform">Workflows</button><button data-open="discovery">AI replay</button></div>
+<section class="sphere empirical" aria-label="Empirical admissibility">
+<h2><i>ℰ</i>Empirical admissibility</h2><span class="subtitle">Critique · Falsification · Evidence</span>
+<svg class="spokes" viewBox="0 0 300 120" preserveAspectRatio="none" aria-hidden="true"><path d="M70 15L150 60 230 15M30 60H270M70 110L150 60 230 110" stroke="currentColor" fill="none"/><path d="M150 60L70 15M150 60L230 15M150 60L30 60M150 60L270 60M150 60L70 110M150 60L230 110" fill="none"/></svg>
+<button class="bust" data-open="investigation" aria-label="Socratic investigation guide"></button>
+<button class="probe" data-open="atlas">Socratic<br>critic</button><button class="probe" data-open="rehearse">Falsification<br>test</button>
+<button class="probe" data-open="operations">Fault<br>probes</button><button class="probe" data-open="search">Critical<br>design</button>
+<button class="probe" data-open="discovery">Evidence<br>replay</button><button class="probe" data-open="handover">Physical<br>handover</button>
+</section></section></section>
+<div class="base"><button data-open="theory">𝒯　Mathematical</button><a href="#apparatus">𝒫　Physical</a><button data-open="handover">ℰ　Empirical</button><small>𝒯 ⊇ 𝒫 ⊇ ℰ　 ·　 Awaiting physical evidence</small></div>
+</div>
+<aside class="rail">
+<div class="glass readouts"><button data-open="journal" class="heading">Investigation log ›</button><strong id="activeCase" aria-live="polite"></strong><span id="spec"></span><span id="decision"></span>
+<button data-open="search" class="heading">Design space ›</button><span id="scores"></span><span id="ranking"></span>
+<button data-open="plot" class="heading">Detector prediction ›<canvas id="mini" aria-label="Synthetic relative intensity by position in millimetres"></canvas></button><button data-open="discovery" class="heading">Discovery replay ›</button><span id="proposal"></span><span id="utility"></span><small>Independent archive</small></div>
+<button class="glass prompt" data-open="rehearse"><small>FALSIFICATION TEST</small><strong id="question"></strong><span id="difference"></span></button>
+<button class="glass prompt" data-open="handover"><small>EMPIRICAL HANDOVER</small><strong>No observations yet</strong>Inspect the case packet ›</button>
+</aside></section>
+<div class="workhead" id="apparatus"><h2>Interactive optical bench</h2><a href="#home">↑ Observatory</a></div>
+<div class="atlas"><section class="panel centre" aria-label="Experimental stage">
           <div class="visual">
             <div class="stage-top">
               <div class="stage-title">
@@ -1276,7 +1299,7 @@
               <div class="view-control" aria-label="Apparatus view">
                 <button data-view="cad" class="active">3D bench</button
                 ><button data-view="top">Plan</button
-                ><button data-view="field">Detector</button><button data-open="studio">Studio ↗</button>
+                ><button data-view="field">Detector</button><button data-open="studio">Studio ›</button>
               </div>
             </div>
             <div
@@ -1331,7 +1354,7 @@
           </div>
           <section class="chart-card">
             <div class="chart-title">
-              <button id="zoomPlot">04　Detector prediction ↗</button>
+              <button id="zoomPlot">04　Detector prediction ›</button>
               <div class="chart-legend">
                 <span><i></i> Candidate</span
                 ><span class="ref" id="reflegend"><i></i>Reference</span>
@@ -1352,18 +1375,10 @@
           </section>
         </section>
         
-<button class="tile challenge" data-open="rehearse"><b>05　Falsification test ↗</b><strong id="question"></strong><span id="difference"></span><small>Freeze a test · synthetic outcomes</small></button>
-<button class="tile critic" data-open="atlas"><b>06　Socratic critic ↗</b><strong id="objection"></strong><span id="check"></span><small>Rule-based review · unresolved</small></button>
-</section>
-<section class="instruments" aria-label="Evidence and methods">
-<button class="tile" data-open="theory"><b>07　Theory &amp; proof ↗</b><strong>I ∝ sinc²(αx) [1 + V cos(2βx)]</strong><span id="period"></span><small>Conditional Lean results</small></button>
-<button class="tile" data-open="operations"><b>08　Experiment as Code ↗</b><span id="spec"></span><span id="decision"></span><small>Inspect execution &amp; dispatch</small></button>
-<button class="tile" data-open="discovery"><b>09　Discovery replay ↗</b><span id="proposal"></span><span id="utility"></span><small>Archived · independent of bench</small></button>
-<button class="tile" data-open="handover"><b>10　Physical test ↗</b><strong>No observations yet</strong><span>Calibrate the sensor and collect blinded counts.</span><small>Inspect handover packet</small></button>
-</section>
-<div class="workhead" id="inspect"><h2>Investigation records</h2><a href="#home">↑ Back to bench</a></div>
+</div>
+<div class="workhead" id="inspect"><h2>Investigation records</h2><a href="#home">↑ Observatory</a></div>
 <nav class="journey" aria-label="Investigation tools">
-        <button class="secondary" data-open="guide">Guided paper</button>
+        <button class="secondary" data-open="guide">Overview</button>
         <button class="secondary" data-open="atlas">Assumptions</button>
         <button class="secondary" data-open="search">Search designs</button>
         <button class="secondary" data-open="discovery">Discovery replay</button>
@@ -1434,7 +1449,7 @@
             href="https://github.com/Sudo-RR/Socrates"
             target="_blank"
             rel="noopener"
-            >SOURCE ↗</a
+            >SOURCE ›</a
           ></span
         >
       </footer>

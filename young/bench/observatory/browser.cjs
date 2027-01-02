@@ -16,9 +16,10 @@ const { chromium } = require("playwright-core"),
     p.on("request", (r) => {
       if (/^https?:/.test(r.url())) errors.push(r.url());
     });
-    p.setDefaultTimeout(6500);
-    await p.goto("file://" + process.cwd() + "/socrates.html");
-    await p.locator("#stage canvas").waitFor();
+    // Use Playwright’s standard action timeout on software-rendered CI runners.
+    p.setDefaultTimeout(30000);
+    await p.goto("file://" + process.cwd() + "/socrates.html", {timeout: 30000});
+    await p.locator("#model-2").waitFor();
     const data = await p.evaluate(() => window.CAMPAIGN);
     for (const id of [0, 1, 3, 2]) {
       const row = p.locator("#model-" + id);
@@ -38,12 +39,31 @@ const { chromium } = require("playwright-core"),
     }
     assert.equal(await p.locator("#scores i").count(), 12);
     assert.equal(await p.locator("#scores .denied").count(), 3);
+    await p.click(".plate");
+    await p.locator("#stage canvas").waitFor({timeout: 30000});
+    assert.equal(await p.innerText("#stage-title"), "Partial coherence");
     await p.click("[data-open=studio]");
     await p.locator("#dialog-content img").evaluate((img) => img.decode());
     await p.keyboard.press("Escape");
     await p.click("#zoomPlot");
     assert(await p.isVisible("#largePlot"));
     await p.keyboard.press("Escape");
+    // Inspecting a probe or moving through the environment must not edit the study.
+    const current = await p.innerText("#activeCase");
+    const core = p.locator(".math > .physics > .empirical");
+    assert.equal(await core.locator(".probe").count(), 6);
+    await p.mouse.move(440, 350);
+    await p.waitForFunction(
+      () =>
+        document.querySelector(".cosmos").style.getPropertyValue("--dx") !== "",
+    );
+    for (const probe of await core.locator(".probe").all()) {
+      await probe.click();
+      assert(await p.isVisible("#modal"));
+      await p.keyboard.press("Escape");
+      assert(await probe.evaluate((el) => el === document.activeElement));
+    }
+    assert.equal(await p.innerText("#activeCase"), current);
     const latencies = await p.evaluate(() =>
       [...document.querySelectorAll("[data-case]")].map((node) => {
         const start = performance.now();
@@ -110,9 +130,15 @@ const { chromium } = require("playwright-core"),
           assert.equal(shown.id, e.id);
           assert.equal(shown.sha256, e.sha256);
           if (e.kind === "Observation")
-            assert.equal(await p.locator("#reading circle").count(), e.data.values.length);
+            assert.equal(
+              await p.locator("#reading circle").count(),
+              e.data.values.length,
+            );
           if (e.kind === "Decision" && e.data.status === "rejected")
-            assert.match(await p.innerText("#reading"), new RegExp(e.data.reasons[0]));
+            assert.match(
+              await p.innerText("#reading"),
+              new RegExp(e.data.reasons[0]),
+            );
           if (e.id.endsWith("/evaluator"))
             assert.match(await p.innerText("#frame"), /revealed after the run/);
         }
@@ -125,7 +151,9 @@ const { chromium } = require("playwright-core"),
       }
     }
     await p.selectOption("#chapter", "S5-polarisation");
-    const pruning = runs["S5-polarisation"]["shot-read"].findIndex((e) => e.id.includes("/pruning/"));
+    const pruning = runs["S5-polarisation"]["shot-read"].findIndex((e) =>
+      e.id.includes("/pruning/"),
+    );
     if (pruning >= 0) {
       await slide("#step", pruning);
       assert(await p.isVisible("#reading svg"));
@@ -139,6 +167,15 @@ const { chromium } = require("playwright-core"),
     await p.keyboard.press("Escape");
     await p.emulateMedia({ reducedMotion: "reduce" });
     await p.setViewportSize({ width: 390, height: 844 });
+    await p.mouse.move(95, 240);
+    await p.waitForFunction(
+      () =>
+        document.querySelector(".cosmos").style.getPropertyValue("--dx") ===
+        "0px",
+    );
+    await core.locator("[data-open=handover]").click();
+    assert(await p.isVisible("#export"));
+    await p.keyboard.press("Escape");
     assert(
       await p.evaluate(
         () => document.documentElement.scrollWidth <= innerWidth,
